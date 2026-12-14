@@ -216,3 +216,32 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Environment secrets
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python virtual environments
+.venv/
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Local database exports
+*.sql
+*.sql.gz
+
+# Local logs
+*.log
+
+# Generated/local business datasets
+data/raw/
+
+# Generated analysis outputs and trained model artifacts
+python/data/processed/
+python/models/
+python/reports/

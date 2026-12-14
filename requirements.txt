@@ -1,7 +1,12 @@
-pandas
+﻿pandas
 numpy
 faker
 openpyxl
 mysql-connector-python
 matplotlib
 plotly
+fastapi
+uvicorn
+pytest
+httpx
+pytest-cov
