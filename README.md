@@ -62,7 +62,7 @@ These are development-dataset figures, not live business results.
 ### 1. Clone the Repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
+git clone https://github.com/Reshma620/NovaCart--AI-.git
 cd NovaCart--AI-
 ```
 
@@ -97,7 +97,25 @@ The backend also supports these environment variables:
 
 Keep credentials private. Never commit passwords or secret environment files.
 
-### 4. Start the Backend
+
+### 4. Configure the AI Assistant
+
+The AI Business Assistant uses the Gemini API.
+
+Set your API key in the backend terminal before starting the server:
+
+```powershell
+$env:GEMINI_API_KEY = Read-Host "Enter Gemini API key"
+$env:GEMINI_MODEL = "gemini-3.5-flash-lite"
+```
+
+Keep the API key private. Do not commit it to Git or expose it in frontend code.
+
+If the assistant reports a missing API key, configure the variable in the same terminal used to start the backend.
+
+
+
+### 5. Start the Backend
 
 From the repository root:
 
@@ -111,7 +129,7 @@ Interactive API documentation: http://127.0.0.1:8000/docs
 
 Health check: http://127.0.0.1:8000/health
 
-### 5. Start the Frontend
+### 6. Start the Frontend
 
 Open a second terminal:
 
@@ -123,7 +141,7 @@ npm run dev
 
 Dashboard: http://localhost:3000
 
-### 6. Run Automated Tests
+### 7. Run Automated Tests
 
 From the repository root, with the virtual environment activated:
 
