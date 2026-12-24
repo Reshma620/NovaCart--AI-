@@ -10,3 +10,5 @@ uvicorn
 pytest
 httpx
 pytest-cov
+google-genai
+python-dotenv
