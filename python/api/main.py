@@ -1,4 +1,8 @@
+from dotenv import load_dotenv
+load_dotenv()
+
 from fastapi.middleware.cors import CORSMiddleware
+from python.api.business_assistant import answer_business_question
 import os
 import csv
 import logging
@@ -577,13 +581,29 @@ def get_revenue_trends():
         )
 
 
+
 # ==================================================
-# AI BUSINESS ASSISTANT
+# GEMINI-POWERED AI BUSINESS ASSISTANT
 # ==================================================
 
+from fastapi import Body
+
+
 @app.post("/api/assistant/ask")
-def ask_business_assistant(payload: dict):
-    question = payload.get("question", "")
+def ask_business_assistant(payload: dict = Body(...)):
+    """
+    Answer e-commerce business questions using Gemini
+    and allowlisted, read-only database analytics tools.
+    """
+
+    # Validate request
+    if not isinstance(payload, dict):
+        raise HTTPException(
+            status_code=400,
+            detail="Request body must be a JSON object.",
+        )
+
+    question = payload.get("question")
 
     if not isinstance(question, str) or not question.strip():
         raise HTTPException(
@@ -591,348 +611,29 @@ def ask_business_assistant(payload: dict):
             detail="Please provide a valid business question.",
         )
 
-    question = question.strip().lower()
+    question = question.strip()
+
+    if len(question) > 2000:
+        raise HTTPException(
+            status_code=400,
+            detail="Please keep your question under 2,000 characters.",
+        )
 
     try:
-        # REVENUE AND SALES
-        if any(word in question for word in [
-            "revenue", "sales", "earning", "income",
-            "average order value", "aov"
-        ]):
-            rows = execute_query("""
-                SELECT
-                    COUNT(*) AS total_orders,
-                    COALESCE(SUM(final_amount), 0) AS total_revenue,
-                    COALESCE(AVG(final_amount), 0) AS average_order_value
-                FROM orders
-            """)
+        # Gemini understands the question and selects approved
+        # analytics tools. The helper must never execute AI-generated SQL.
+        result = answer_business_question(
+            question=question,
+            execute_query=execute_query,
+            customer_segments=customer_segments,
+        )
 
-            data = rows[0] if rows else {}
+        answer = result.get("answer", "")
 
-            total_orders = int(data.get("total_orders") or 0)
-            revenue = float(data.get("total_revenue") or 0)
-            avg_order_value = float(
-                data.get("average_order_value") or 0
-            )
-
-            if "average order value" in question or "aov" in question:
-                answer = (
-                    f"The average order value is "
-                    f"₹{avg_order_value:,.2f}."
-                )
-            else:
-                answer = (
-                    f"NovaCart has recorded total revenue of "
-                    f"₹{revenue:,.2f} across "
-                    f"{total_orders:,} orders."
-                )
-
-        # CUSTOMER ANALYTICS
-        elif "customer" in question:
-            rows = execute_query("""
-                SELECT
-                    COUNT(*) AS total_customers,
-                    COALESCE(SUM(
-                        CASE WHEN customer_status = 'Active'
-                        THEN 1 ELSE 0 END
-                    ), 0) AS active_customers,
-                    COALESCE(SUM(
-                        CASE WHEN customer_status = 'Inactive'
-                        THEN 1 ELSE 0 END
-                    ), 0) AS inactive_customers
-                FROM customers
-            """)
-
-            data = rows[0] if rows else {}
-
-            total = int(data.get("total_customers") or 0)
-            active = int(data.get("active_customers") or 0)
-            inactive = int(data.get("inactive_customers") or 0)
-
+        if not isinstance(answer, str) or not answer.strip():
             answer = (
-                f"NovaCart has {total:,} customers: "
-                f"{active:,} active and {inactive:,} inactive."
-            )
-
-        
-        
-        # RETURN ANALYTICS AND BUSINESS INVESTIGATION
-        elif any(word in question for word in [
-            "return", "returned", "returns", "refund", "refunded"
-        ]):
-
-            # PRODUCT-LEVEL RETURN INVESTIGATION
-            if any(word in question for word in [
-                "product", "products", "item", "items", "sku"
-            ]):
-                rows = execute_query("""
-                    WITH return_orders AS (
-                        SELECT DISTINCT order_id
-                        FROM returns
-                    ),
-                    product_orders AS (
-                        SELECT DISTINCT
-                            p.product_id,
-                            p.product_name,
-                            p.brand,
-                            c.category_name,
-                            o.order_id,
-                            CASE
-                                WHEN r.order_id IS NOT NULL THEN 1
-                                ELSE 0
-                            END AS has_return
-                        FROM products p
-                        JOIN categories c
-                            ON c.category_id = p.category_id
-                        JOIN order_items oi
-                            ON oi.product_id = p.product_id
-                        JOIN orders o
-                            ON o.order_id = oi.order_id
-                        LEFT JOIN return_orders r
-                            ON r.order_id = o.order_id
-                    )
-                    SELECT
-                        product_id,
-                        product_name,
-                        brand,
-                        category_name,
-                        COUNT(*) AS order_count,
-                        SUM(has_return) AS associated_returns,
-                        ROUND(
-                            100.0 * SUM(has_return) /
-                            NULLIF(COUNT(*), 0), 2
-                        ) AS associated_return_rate
-                    FROM product_orders
-                    GROUP BY
-                        product_id, product_name,
-                        brand, category_name
-                    HAVING COUNT(*) >= 30
-                    ORDER BY associated_return_rate DESC,
-                             order_count DESC
-                    LIMIT 5
-                """)
-
-                if rows:
-                    answer = (
-                        "Product return investigation candidates: "
-                        + "; ".join(
-                            f"{row['product_name']} "
-                            f"(ID {row['product_id']}, "
-                            f"{row['category_name']}): "
-                            f"{row['associated_returns']} of "
-                            f"{row['order_count']} orders associated "
-                            f"with return records "
-                            f"({float(row['associated_return_rate']):.2f}%)"
-                            for row in rows
-                        )
-                        + ". These are order-level associations, "
-                        "not confirmed item-level returns. "
-                        "Investigate these products first; the data "
-                        "does not prove they caused the returns."
-                    )
-                else:
-                    answer = (
-                        "No product investigation candidates were "
-                        "found with at least 30 orders."
-                    )
-
-            # CATEGORY-LEVEL RETURN INVESTIGATION
-            elif "categor" in question:
-                rows = execute_query("""
-                    WITH return_orders AS (
-                        SELECT DISTINCT order_id
-                        FROM returns
-                    ),
-                    category_orders AS (
-                        SELECT DISTINCT
-                            c.category_id,
-                            c.category_name,
-                            o.order_id,
-                            CASE
-                                WHEN r.order_id IS NOT NULL THEN 1
-                                ELSE 0
-                            END AS has_return
-                        FROM categories c
-                        JOIN products p
-                            ON p.category_id = c.category_id
-                        JOIN order_items oi
-                            ON oi.product_id = p.product_id
-                        JOIN orders o
-                            ON o.order_id = oi.order_id
-                        LEFT JOIN return_orders r
-                            ON r.order_id = o.order_id
-                    )
-                    SELECT
-                        category_name,
-                        COUNT(*) AS order_count,
-                        SUM(has_return) AS associated_returns,
-                        ROUND(
-                            100.0 * SUM(has_return) /
-                            NULLIF(COUNT(*), 0), 2
-                        ) AS associated_return_rate
-                    FROM category_orders
-                    GROUP BY category_id, category_name
-                    ORDER BY associated_return_rate DESC
-                """)
-
-                answer = (
-                    "Category return investigation: "
-                    + "; ".join(
-                        f"{row['category_name']}: "
-                        f"{row['associated_return_rate']}% "
-                        f"({row['associated_returns']} of "
-                        f"{row['order_count']} category-associated orders)"
-                        for row in rows[:5]
-                    )
-                    + ". These rates identify areas to investigate, "
-                    "not proven causes. One order can contain "
-                    "products from multiple categories."
-                ) if rows else "No category data is available."
-
-            # REFUND ANALYSIS
-            elif any(word in question for word in [
-                "refund", "refunded", "money", "amount", "financial loss"
-            ]):
-                rows = execute_query("""
-                    SELECT
-                        COALESCE(return_status, 'Not recorded')
-                            AS return_status,
-                        COUNT(*) AS return_records,
-                        COALESCE(SUM(refund_amount), 0)
-                            AS recorded_refunds
-                    FROM returns
-                    GROUP BY COALESCE(return_status, 'Not recorded')
-                    ORDER BY return_records DESC
-                """)
-
-                total_refunds = sum(
-                    float(row["recorded_refunds"] or 0)
-                    for row in rows
-                )
-
-                answer = (
-                    f"Recorded refund amounts total "
-                    f"₹{total_refunds:,.2f} across return records. "
-                    + "; ".join(
-                        f"{row['return_status']}: "
-                        f"{row['return_records']:,} records, "
-                        f"₹{float(row['recorded_refunds'] or 0):,.2f}"
-                        for row in rows
-                    )
-                    + ". These are amounts recorded in the returns "
-                    "table; they are not independently verified "
-                    "payments or net financial loss."
-                )
-
-            # RETURN REASONS AND ROOT-CAUSE INVESTIGATION
-            elif any(word in question for word in [
-                "why", "reason", "cause", "root cause",
-                "problem", "investigate", "investigation",
-                "improve", "reduce"
-            ]):
-                rows = execute_query("""
-                    SELECT
-                        COALESCE(return_reason, 'Not recorded')
-                            AS return_reason,
-                        COUNT(*) AS return_records,
-                        COALESCE(SUM(refund_amount), 0)
-                            AS recorded_refunds
-                    FROM returns
-                    GROUP BY COALESCE(return_reason, 'Not recorded')
-                    ORDER BY return_records DESC
-                    LIMIT 5
-                """)
-
-                answer = (
-                    "Most frequently recorded return reasons: "
-                    + "; ".join(
-                        f"{row['return_reason']}: "
-                        f"{row['return_records']:,} records"
-                        for row in rows
-                    )
-                    + ". Investigation steps: compare reason counts "
-                    "and rates against order volumes; investigate "
-                    "delivery complaints against shipment records; "
-                    "review product-condition and expectation-related "
-                    "complaints; and reconcile return statuses with "
-                    "refund records. These recorded reasons are "
-                    "evidence of reported reasons, not proof of the "
-                    "underlying root cause."
-                ) if rows else (
-                    "No return reasons are currently recorded "
-                    "in the returns table."
-                )
-
-            # GENERAL RETURN SUMMARY
-            else:
-                rows = execute_query("""
-                    SELECT
-                        COUNT(*) AS total_orders,
-                        COALESCE(SUM(
-                            CASE WHEN order_status = 'Returned'
-                            THEN 1 ELSE 0 END
-                        ), 0) AS returned_orders,
-                        COALESCE(SUM(
-                            CASE WHEN order_status = 'Returned'
-                            THEN final_amount ELSE 0 END
-                        ), 0) AS returned_order_value
-                    FROM orders
-                """)
-
-                data = rows[0] if rows else {}
-                total = int(data.get("total_orders") or 0)
-                returned = int(data.get("returned_orders") or 0)
-                value = float(data.get("returned_order_value") or 0)
-                rate = returned / total * 100 if total else 0
-
-                answer = (
-                    f"Return summary: {returned:,} of {total:,} orders "
-                    f"are marked Returned ({rate:.2f}%). The recorded "
-                    f"order value associated with these orders is "
-                    f"₹{value:,.2f}; this is not a verified refund "
-                    f"amount or financial loss. Ask about return "
-                    f"reasons, products, categories or refunds "
-                    f"for a more detailed investigation."
-                )
-
-
-        # CANCELLED ORDERS
-        elif any(word in question for word in [
-            "cancel", "cancelled", "canceled", "cancellation"
-        ]):
-            rows = execute_query("""
-                SELECT COUNT(*) AS total
-                FROM orders
-                WHERE order_status = %s
-            """, ("Cancelled",))
-
-            count = int(rows[0]["total"] or 0) if rows else 0
-            answer = f"NovaCart has {count:,} cancelled orders."
-
-        # ORDER STATUS BREAKDOWN
-        elif "order" in question or "shipment" in question:
-            rows = execute_query("""
-                SELECT order_status, COUNT(*) AS total
-                FROM orders
-                GROUP BY order_status
-                ORDER BY total DESC
-            """)
-
-            if rows:
-                answer = "Order status breakdown: " + "; ".join(
-                    f"{row['order_status']}: {int(row['total']):,}"
-                    for row in rows
-                ) + "."
-            else:
-                answer = "No order data is currently available."
-
-        # UNSUPPORTED QUESTIONS
-        else:
-            answer = (
-                "I can answer questions about revenue, sales, "
-                "average order value, customers, returns, "
-                "cancelled orders, and order status. "
-                "Please try one of these topics."
+                "I couldn't generate a reliable answer from the "
+                "available business data. Please rephrase your question."
             )
 
         return {
@@ -940,15 +641,33 @@ def ask_business_assistant(payload: dict):
             "assistant": "NovaCart Business Assistant",
             "question": question,
             "answer": answer,
-            "source": "novacart_db",
+            "sources": result.get("sources", []),
+            "data": result.get("data", {}),
+            "source": "novacart_db_and_gemini",
         }
 
     except HTTPException:
         raise
 
-    except Exception:
-        logger.exception("Business assistant request failed")
+    except RuntimeError as exc:
+        logger.exception(
+            "NovaCart assistant configuration/provider error"
+        )
+
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        ) from exc
+
+    except Exception as exc:
+        logger.exception(
+            "NovaCart assistant request failed"
+        )
+
         raise HTTPException(
             status_code=500,
-            detail="Unable to answer right now. Please try again.",
-        )
+            detail=(
+                "Business assistant failed. Check backend logs "
+                "for the actual error."
+            ),
+        ) from exc

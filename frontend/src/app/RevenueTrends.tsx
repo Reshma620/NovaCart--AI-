@@ -97,6 +97,13 @@ export default function RevenueTrends() {
     monthLabel: formatMonth(item.month),
   }));
 
+  console.log("NovaCart chart debug:", {
+  loading,
+  error,
+  trendsCount: trends.length,
+  firstRecord: trends[0],
+});
+
   const isRevenue = metric === "revenue";
 
   return (
