@@ -1,4 +1,3 @@
-
 """Gemini-powered, read-only business assistant for NovaCart."""
 
 from __future__ import annotations
@@ -248,6 +247,7 @@ TOOL_SQL = {
         FROM customers
         GROUP BY customer_status
         ORDER BY customer_count DESC
+
     """,
 
     "customer_value": """
@@ -748,6 +748,8 @@ def answer_business_question(
     execute_query: Callable,
     customer_segments: Callable | None = None,
 ) -> dict[str, Any]:
+
+
     """Answer business questions using allowlisted, read-only SQL tools."""
     q = (question or "").strip()
 
@@ -850,8 +852,10 @@ Rules:
 8. Explain limitations and useful next steps when evidence is incomplete.
 9. This assistant is read-only; never claim a database action was taken.
 10. General advice must not be presented as NovaCart-specific findings.
-11. Match the user's language; use clear Hinglish when appropriate.
-12. Format Indian currency using ₹ and sensible digit grouping.
+11. Always respond in clear, professional English, regardless of the language used in the user's question.
+12. Never respond in Hindi or Hinglish.
+13. Use headings and bullet points when helpful.
+14. Format Indian currency using ₹ and sensible digit grouping.
 
 {evidence_note}
 
