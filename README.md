@@ -66,7 +66,7 @@ git clone https://github.com/Reshma620/NovaCart--AI-.git
 cd NovaCart--AI-
 ```
 
-Replace the placeholder with your actual repository URL.
+Run the automated test suite locally using `python -m pytest`.
 
 ### 2. Set Up the Python Environment
 
@@ -96,6 +96,8 @@ The backend also supports these environment variables:
 - `NOVACART_DB_NAME` — defaults to `novacart_db`
 
 Keep credentials private. Never commit passwords or secret environment files.
+
+If you use a `.env` file, keep it local and ensure it is excluded by `.gitignore`. Never commit database credentials or API keys.
 
 
 ### 4. Configure the AI Assistant
